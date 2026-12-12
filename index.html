@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>مغامرة محمد ودينا</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 10px;
+      background: #0f172a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+    h2 { margin: 0 0 8px; font-size: 20px; }
+    canvas {
+      width: 100%;
+      max-width: 800px;
+      height: auto;
+      border: 3px solid #38bdf8;
+      border-radius: 12px;
+      background: #1e293b;
+      display: block;
+    }
+    .controls {
+      width: 100%;
+      max-width: 800px;
+      margin-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .group {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    button {
+      padding: 12px 15px;
+      font-size: 16px;
+      font-weight: bold;
+      border: none;
+      border-radius: 10px;
+      color: white;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .btn-boy { background: #0284c7; }
+    .btn-girl { background: #db2777; }
+    .btn-restart { background: #eab308; color: #0f172a; }
+    button:active { transform: scale(0.94); opacity: 0.85; }
+  </style>
+</head>
+<body>
+  <h2>🚗 مغامرة محمد ودينا</h2>
+  <canvas id="gameCanvas" width="800" height="400"></canvas>
+
+  <div class="controls" dir="ltr">
+    <div class="group">
+      <button class="btn-girl" id="btnShield">🛡️ درع</button>
+      <button class="btn-girl" id="btnTurbo">🔥 تيربو</button>
+    </div>
+
+    <button class="btn-restart" id="btnRestart">🔄 إعادة</button>
+
+    <div class="group">
+      <button class="btn-boy" id="btnLeft">◀</button>
+      <button class="btn-boy" id="btnJump">▲ قفز</button>
+      <button class="btn-boy" id="btnRight">▶</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const groundY = 320;
+    const gravity = 0.6;
+
+    let car, obstacles, stars, score, lives, roadOffset, frameCount, gameOver;
+    const keys = {};
+
+    function resetGame() {
+      car = {
+        x: 100,
+        y: groundY - 45,
+        width: 110,
+        height: 45,
+        vy: 0,
+        onGround: true,
+        shieldTimer: 0,
+        turboTimer: 0,
+        hitCooldown: 0
+      };
+      obstacles = [];
+      stars = [];
+      score = 0;
+      lives = 3;
+      roadOffset = 0;
+      frameCount = 0;
+      gameOver = false;
+    }
+
+    function doJump() {
+      if (!gameOver && car.onGround) {
+        car.vy = -12.5;
+        car.onGround = false;
+      }
+    }
+    function doShield() {
+      if (!gameOver && car.shieldTimer <= 0) car.shieldTimer = 90;
+    }
+    function doTurbo() {
+      if (!gameOver && car.turboTimer <= 0) car.turboTimer = 80;
+    }
+
+    // تحكم الكيبورد
+    window.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (e.code === "KeyR" && gameOver) return resetGame();
+      if (e.code === "ArrowUp") doJump();
+      if (e.code === "Space") doShield();
+      if (e.code === "KeyW") doTurbo();
+    });
+    window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+    // تحكم اللمس للموبايل
+    function bindHold(id, keyName) {
+      const el = document.getElementById(id);
+      el.addEventListener("pointerdown", (e) => { e.preventDefault(); keys[keyName] = true; });
+      const off = (e) => { e.preventDefault(); keys[keyName] = false; };
+      el.addEventListener("pointerup", off);
+      el.addEventListener("pointerleave", off);
+      el.addEventListener("pointercancel", off);
+    }
+    bindHold("btnLeft", "ArrowLeft");
+    bindHold("btnRight", "ArrowRight");
+
+    document.getElementById("btnJump").addEventListener("pointerdown", (e) => { e.preventDefault(); doJump(); });
+    document.getElementById("btnShield").addEventListener("pointerdown", (e) => { e.preventDefault(); doShield(); });
+    document.getElementById("btnTurbo").addEventListener("pointerdown", (e) => { e.preventDefault(); doTurbo(); });
+    document.getElementById("btnRestart").addEventListener("pointerdown", (e) => { e.preventDefault(); resetGame(); });
+
+    function overlap(a, b) {
+      return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+    }
+
+    function update() {
+      if (gameOver) return;
+      frameCount++;
+
+      if (keys["ArrowRight"] && car.x + car.width < canvas.width - 20) car.x += 4.5;
+      if (keys["ArrowLeft"] && car.x > 20) car.x -= 4.5;
+
+      car.vy += gravity;
+      car.y += car.vy;
+
+      if (car.y >= groundY - car.height) {
+        car.y = groundY - car.height;
+        car.vy = 0;
+        car.onGround = true;
+      }
+
+      if (car.shieldTimer > 0) car.shieldTimer--;
+      if (car.turboTimer > 0) car.turboTimer--;
+      if (car.hitCooldown > 0) car.hitCooldown--;
+
+      const speed = (car.turboTimer > 0 ? 10 : 5) + Math.min(score * 0.05, 4);
+      roadOffset += speed;
+
+      if (frameCount % 95 === 0) {
+        const isTall = Math.random() > 0.5;
+        obstacles.push({
+          x: canvas.width + 20,
+          y: groundY - (isTall ? 52 : 34),
+          width: isTall ? 32 : 42,
+          height: isTall ? 52 : 34
+        });
+      }
+
+      if (frameCount % 70 === 0) {
+        stars.push({
+          x: canvas.width + 20,
+          y: groundY - (75 + Math.random() * 80),
+          width: 24,
+          height: 24
+        });
+      }
+
+      const carBox = { x: car.x + 8, y: car.y + 4, width: car.width - 16, height: car.height - 4 };
+
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const obs = obstacles[i];
+        obs.x -= speed;
+        if (overlap(carBox, obs)) {
+          if (car.shieldTimer > 0) {
+            obstacles.splice(i, 1);
+            score += 5;
+            continue;
+          } else if (car.hitCooldown <= 0) {
+            lives--;
+            car.hitCooldown = 60;
+            obstacles.splice(i, 1);
+            if (lives <= 0) gameOver = true;
+            continue;
+          }
+        }
+        if (obs.x + obs.width < -20) { obstacles.splice(i, 1); score += 2; }
+      }
+
+      for (let i = stars.length - 1; i >= 0; i--) {
+        const st = stars[i];
+        st.x -= speed;
+        if (overlap(carBox, st)) { score += 10; stars.splice(i, 1); continue; }
+        if (st.x + st.width < -20) stars.splice(i, 1);
+      }
+    }
+
+    function drawRoad() {
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(0, groundY, canvas.width, 80);
+      ctx.fillStyle = "#fbbf24";
+      for (let i = 0; i < 12; i++) {
+        let lineX = (i * 90 - roadOffset) % (canvas.width + 90);
+        if (lineX < -50) lineX += canvas.width + 90;
+        ctx.fillRect(lineX, 355, 45, 8);
+      }
+    }
+
+    function drawCar() {
+      if (car.hitCooldown % 10 > 5) return;
+      if (car.turboTimer > 0) {
+        ctx.fillStyle = "#f97316";
+        ctx.fillRect(car.x - 22, car.y + 20, 20, 12);
+      }
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(car.x, car.y, car.width, car.height);
+      ctx.fillStyle = "#000000";
+      ctx.beginPath();
+      ctx.arc(car.x + 25, car.y + car.height, 14, 0, Math.PI * 2);
+      ctx.arc(car.x + 85, car.y + car.height, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(car.x + 20, car.y - 25, 22, 25);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "12px Arial";
+      ctx.fillText("محمد", car.x + 18, car.y - 32);
+
+      ctx.fillStyle = "#f472b6";
+      ctx.fillRect(car.x + 62, car.y - 25, 22, 25);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText("دينا", car.x + 63, car.y - 32);
+
+      if (car.shieldTimer > 0) {
+        ctx.strokeStyle = "#f472b6";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(car.x + car.width / 2, car.y + 10, 75, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    function drawObstaclesAndStars() {
+      ctx.fillStyle = "#fb7185";
+      for (const obs of obstacles) ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "22px Arial";
+      for (const st of stars) ctx.fillText("⭐", st.x, st.y + 20);
+    }
+
+    function drawHUD() {
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 18px Arial";
+      ctx.fillText("النقاط: " + score, 760, 32);
+      let hearts = "";
+      for (let i = 0; i < lives; i++) hearts += "❤️ ";
+      ctx.fillText(hearts, 110, 32);
+
+      if (gameOver) {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "bold 30px Arial";
+        ctx.fillText("انتهت المغامرة! 💥", 510, 175);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "20px Arial";
+        ctx.fillText("مجموع نقاطكم: " + score + " — اضغط إعادة للعب", 545, 220);
+      }
+    }
+
+    function loop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      update();
+      drawRoad();
+      drawObstaclesAndStars();
+      drawCar();
+      drawHUD();
+      requestAnimationFrame(loop);
+    }
+
+    resetGame();
+    loop();
+  </script>
+</body>
+</html>
